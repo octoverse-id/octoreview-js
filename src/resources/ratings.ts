@@ -36,8 +36,8 @@ export class RatingsService extends Service {
 
   /**
    * The summary of {entityType, externalId} without knowing the entity id (the ratingsByKey
-   * helper; it composes entities.lookup). An entity that does not exist yet throws ApiError
-   * `entity_not_found`.
+   * helper; it composes entities.lookup). An entity that does not exist yet throws ApiError with
+   * status 404 and code `not_found` (`ErrorCode.NOT_FOUND`); `query` answers zeros for it instead.
    */
   async get(entityType: string, externalId: string, options?: CallOptions): Promise<RatingSummary> {
     return (await this.entities.lookup(entityType, externalId, options)).rating;

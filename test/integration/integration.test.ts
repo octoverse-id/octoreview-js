@@ -99,6 +99,12 @@ describe.skipIf(!devEnv)("the main flows against a real server", () => {
       entityType: "product",
       externalIds: [run, `${run}-missing`],
     });
+    // A key nobody has reviewed has no entity: the by-key read answers 404 not_found.
+    const missing = await c.ratings.get("product", `${run}-missing`).catch((e: unknown) => e);
+    expect([(missing as ApiError).status, (missing as ApiError).code]).toEqual([
+      404,
+      ErrorCode.NOT_FOUND,
+    ]);
     const forEntity = await c.ratings.forEntity(entity.id);
     expect([summary.ratingCount, batch.length, batch[1]?.entityId, forEntity.ratingCount]).toEqual([
       1,

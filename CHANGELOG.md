@@ -14,6 +14,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   server sends an `ETag`, and a 304 on `If-None-Match`, on review list and detail and the rating
   summary; the suite makes a conditional rating read and expects the 304 (`NotModifiedError`).
 
+### Fixed
+
+- `entities.lookup` and `ratings.get` documented a missing entity as ApiError
+  `entity_not_found`, a code the server never sends. They throw ApiError with status 404 and code
+  `not_found` (`ErrorCode.NOT_FOUND`); the integration suite now checks it (#29).
+
 ## [0.1.0] - 2026-11-25
 
 ### Changed

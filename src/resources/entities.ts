@@ -43,7 +43,10 @@ export class EntitiesService extends Service {
     return this.one("upsertEntity", [], params, options, ENTITY_SPEC);
   }
 
-  /** Finds an entity by its key; a missing one throws ApiError `entity_not_found`. */
+  /**
+   * Finds an entity by its key. A missing one (nobody has reviewed it yet) throws ApiError with
+   * status 404 and code `not_found` (`ErrorCode.NOT_FOUND`).
+   */
   lookup(entityType: string, externalId: string, options?: CallOptions): Promise<WithMeta<Entity>> {
     return this.one("lookupEntity", [], { entityType, externalId }, options, ENTITY_SPEC);
   }
