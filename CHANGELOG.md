@@ -7,7 +7,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `ratings.aggregate({ entityType?, groupBy? }, options)`, the namespace rating aggregate (#31):
+  one rating summary over every entity of a namespace, such as a store, optionally for one entity
+  type or split by type (`groupBy: "entity_type"`). It returns `RatingAggregate`, with
+  `RatingAggregateGroup` items in `groups`. **Needs server `1.3.0` or newer.** An older server's
+  404 says so in the error message. It needs a namespace, on the client or per call; without one
+  (or with `"global"`) it throws `ConfigurationError` and sends nothing. It supports
+  `ifNoneMatch`, and the README shows a 60-second cache keyed by every input.
+- `ErrorCode.QUERY_TIMEOUT` (`query_timeout`, 503, retryable): the server stopped a slow
+  aggregate.
+
 ### Changed
+
+- Until the server tags `1.3.0`, the integration suite runs against its `main` image at the
+  aggregate's merge (`sha-e52520b`), with the contract and fixtures vendored from that commit. The
+  contract gate also checks the SDK's namespace lists against `requires_namespace` in the surface
+  file.
 
 - The integration suite runs against the server's `1.2.0` image (`SERVER_IMAGE`), and the
   vendored contract and fixtures come from its release merge (`fcbb344`). Since `1.0.0-rc.4` the

@@ -36,6 +36,33 @@ export interface BatchRating extends RatingSummary {
   namespaceId: string | null;
 }
 
+/** One entity type's part of a namespace rating aggregate. */
+export interface RatingAggregateGroup extends RatingSummary {
+  entityType: string;
+  /** Entities of this type in the namespace, rated or not (registered or reviewed, not a catalog size). */
+  entityCount: number;
+  /** Those with at least one published review. */
+  ratedEntityCount: number;
+}
+
+/**
+ * A namespace's rating aggregate (ratings.aggregate): every published review of the namespace's
+ * entities, each weighing the same, so `ratingAverage` is not the mean of the entities' averages.
+ * Inactive entities count; global entities never do.
+ */
+export interface RatingAggregate extends RatingSummary {
+  namespaceType: string;
+  namespaceId: string;
+  /** The `entityType` filter, or null for every type. */
+  entityType: string | null;
+  /** Entities in scope, rated or not (registered or reviewed, not a catalog size). */
+  entityCount: number;
+  /** Those with at least one published review. */
+  ratedEntityCount: number;
+  /** With `groupBy: "entity_type"`, one group per type in codepoint order (at most 100); else null. */
+  groups: RatingAggregateGroup[] | null;
+}
+
 /** An entity's media overrides; null inherits the application, then the server. */
 export interface MediaPolicy {
   maxImages: number | null;
@@ -271,6 +298,13 @@ const ratingFields = {
   verifiedReviewCount: ["verified_review_count", int],
 } as const satisfies Spec<RatingSummary>;
 
+const aggregateGroupFields = {
+  entityType: ["entity_type", str],
+  entityCount: ["entity_count", int],
+  ratedEntityCount: ["rated_entity_count", int],
+  ...ratingFields,
+} as const satisfies Spec<RatingAggregateGroup>;
+
 /** Every model's field spec, by model name. @internal */
 export const SPECS = {
   Pagination: {
@@ -287,6 +321,16 @@ export const SPECS = {
     namespaceId: ["namespace_id", nullable(str)],
     ...ratingFields,
   } satisfies Spec<BatchRating>,
+  RatingAggregateGroup: aggregateGroupFields satisfies Spec<RatingAggregateGroup>,
+  RatingAggregate: {
+    namespaceType: ["namespace_type", str],
+    namespaceId: ["namespace_id", str],
+    entityType: ["entity_type", nullable(str)],
+    entityCount: ["entity_count", int],
+    ratedEntityCount: ["rated_entity_count", int],
+    ...ratingFields,
+    groups: ["groups", nullable(list(model(aggregateGroupFields)))],
+  } satisfies Spec<RatingAggregate>,
   MediaPolicy: {
     maxImages: ["max_images", nullable(int)],
     maxVideos: ["max_videos", nullable(int)],

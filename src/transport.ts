@@ -20,14 +20,27 @@ import { VERSION } from "./version";
 /** Operations the contract declares without credentials. */
 const UNAUTHENTICATED = new Set(["getHealthLive", "getHealthReady"]);
 
-/** Operations the contract declares without namespace headers. */
-const NO_NAMESPACE = new Set([
+/** Operations the contract declares without namespace headers. @internal */
+export const NO_NAMESPACE: ReadonlySet<string> = new Set([
   "getHealthLive",
   "getHealthReady",
   "getApplicationSettings",
   "putApplicationSettings",
   "eraseAuthor",
 ]);
+
+/**
+ * Operations that cover one namespace (`requires_namespace` in the contract): without a namespace
+ * they throw ConfigurationError before sending. The contract gate holds this set to the vendored
+ * sdk-surface.yaml. @internal
+ */
+export const REQUIRES_NAMESPACE: ReadonlySet<string> = new Set(["getRatingAggregate"]);
+
+/**
+ * The first server release with each newer operation: an older server answers 404 without
+ * details, and the error says why. @internal
+ */
+export const MINIMUM_SERVER: Readonly<Record<string, string>> = { getRatingAggregate: "1.3.0" };
 
 /** 409s an operation retries like a 503 (the contract's completeMediaUpload says so). */
 const RETRIED_CONFLICTS: Readonly<Record<string, readonly string[]>> = {
@@ -213,6 +226,14 @@ export class Transport {
     call: CallOptions | undefined,
   ): [Record<string, unknown>, Record<string, unknown> | null] {
     const path = pathParams(op);
+    if (REQUIRES_NAMESPACE.has(op.id)) {
+      const namespace = call?.namespace ?? this.config.namespace;
+      if (!namespace || namespace === "global") {
+        throw new ConfigurationError(
+          `octoreview: ${op.jsMethod} needs a namespace; set it on the client or pass it per call`,
+        );
+      }
+    }
     const wire: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(params)) {
       if (key === "applicationId") {
@@ -378,7 +399,7 @@ export class Transport {
       }
       return { data: decoded.data, pagination: decoded.pagination ?? null, meta };
     }
-    throw apiError(response, raw);
+    throw apiError(response, raw, op);
   }
 }
 
@@ -395,6 +416,24 @@ export function transportFailure(method: string, url: string, error: unknown): T
   });
 }
 
+/**
+ * A 404 without details on an operation newer than some servers (a route-level not_found, or a
+ * DEBUG server's HTML page) most likely means an older server: the message says so. A 404 with
+ * details is the operation's own answer and keeps its message.
+ */
+function olderServer(
+  op: Operation,
+  status: number,
+  details: Record<string, unknown>,
+  message: string,
+): string {
+  const minimum = MINIMUM_SERVER[op.id];
+  if (status !== 404 || minimum === undefined || Object.keys(details).length > 0) {
+    return message;
+  }
+  return `${message}; ${op.id} needs octoreview server >= ${minimum}; this server has no such route`;
+}
+
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -407,7 +446,7 @@ function parseJson(raw: string): unknown {
   }
 }
 
-function apiError(response: AxiosResponse<unknown>, raw: string): ApiError {
+function apiError(response: AxiosResponse<unknown>, raw: string, op: Operation): ApiError {
   const status = response.status;
   const retryAfterHeader = header(response, "Retry-After");
   const retryAfter =
@@ -418,17 +457,28 @@ function apiError(response: AxiosResponse<unknown>, raw: string): ApiError {
     return new ApiError({
       status,
       code: "unexpected_response",
-      message: `the server answered HTTP ${status} without an error envelope`,
+      message: olderServer(
+        op,
+        status,
+        {},
+        `the server answered HTTP ${status} without an error envelope`,
+      ),
       requestId: header(response, "X-Request-ID"),
       retryable: status === 429 || status === 503,
       retryAfter,
     });
   }
+  const details = isObject(error.details) ? error.details : {};
   return new ApiError({
     status,
     code: error.code,
-    message: typeof error.message === "string" ? error.message : "",
-    details: isObject(error.details) ? error.details : {},
+    message: olderServer(
+      op,
+      status,
+      details,
+      typeof error.message === "string" ? error.message : "",
+    ),
+    details,
     requestId:
       typeof error.request_id === "string" && error.request_id !== ""
         ? error.request_id

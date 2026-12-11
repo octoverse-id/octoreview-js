@@ -5,6 +5,7 @@ import { type CallOptions, ErrorCode, Octoreview } from "../../src";
 import { ENTITY_SPEC, MEDIA_UPLOAD_SPEC, REVIEW_SPEC, SPECS, type Spec } from "../../src/models";
 import { pathParams, takes } from "../../src/operation";
 import { OPERATIONS } from "../../src/operations";
+import { NO_NAMESPACE, REQUIRES_NAMESPACE } from "../../src/transport";
 import { errorCodes, fixture, operations, responseData, surface } from "../support/contract";
 import { Recorder } from "../support/recorder";
 
@@ -36,6 +37,8 @@ function value(name: string): unknown {
     case "is_verified_purchase":
     case "has_pending_revision":
       return false;
+    case "group_by":
+      return "entity_type"; // the one value the server accepts
     case "external_ids":
     case "allowed_content_types":
       return [`v:${name}`];
@@ -112,6 +115,7 @@ const CALLS: Record<string, Call> = {
   deactivateEntity: (c, o) => c.entities.deactivate(v("entity_id"), o),
   getEntityRating: (c, o) => c.ratings.forEntity(v("entity_id"), o),
   queryRatings: (c, o) => c.ratings.query(pick("entity_type", "external_ids"), o),
+  getRatingAggregate: (c, o) => c.ratings.aggregate(pick("entity_type", "group_by"), o),
   getApplicationSettings: (c, o) => c.settings.get(undefined, o),
   putApplicationSettings: (c, o) =>
     c.settings.put(
@@ -235,6 +239,7 @@ const RESPONSE_SPECS: Record<string, Spec<unknown>> = {
   deactivateEntity: ENTITY_SPEC,
   getEntityRating: SPECS.EntityRating,
   queryRatings: SPECS.BatchRating,
+  getRatingAggregate: SPECS.RatingAggregate,
   getApplicationSettings: SPECS.ApplicationSettings,
   putApplicationSettings: SPECS.ApplicationSettings,
   listReviews: REVIEW_SPEC,
@@ -288,6 +293,17 @@ describe("the operation table", () => {
       expect(op.required, `${op.id} required`).toEqual(row.required ?? []);
       expect(op.optional, `${op.id} optional`).toEqual(row.optional ?? []);
     }
+  });
+
+  it("requires a namespace exactly where the surface does, and sends one wherever the contract takes it", () => {
+    const required = surface.operations.filter((r) => r.requires_namespace === true);
+    expect(sorted(REQUIRES_NAMESPACE), "REQUIRES_NAMESPACE in src/transport.ts").toEqual(
+      sorted(required.map((r) => r.operation)),
+    );
+    const without = Object.keys(contract).filter(
+      (id) => !sdkNone.has(id) && !contract[id]!.headers.includes("X-Namespace-Type"),
+    );
+    expect(sorted(NO_NAMESPACE), "NO_NAMESPACE in src/transport.ts").toEqual(sorted(without));
   });
 });
 

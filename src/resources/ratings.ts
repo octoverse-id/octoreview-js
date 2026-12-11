@@ -1,6 +1,8 @@
+import { ConfigurationError } from "../errors";
 import {
   type BatchRating,
   type EntityRating,
+  type RatingAggregate,
   type RatingSummary,
   SPECS,
   type WithMeta,
@@ -14,6 +16,14 @@ import { Service } from "./service";
 export interface QueryRatingsParams {
   entityType: string;
   externalIds: string[];
+}
+
+/** ratings.aggregate: one entity type only, or one group per type. Both are optional. */
+export interface AggregateRatingsParams {
+  /** Only entities of this type, for example "product". */
+  entityType?: string;
+  /** "entity_type" adds one group per entity type to the answer (at most 100 types). */
+  groupBy?: "entity_type";
 }
 
 /** Rating summaries of published reviews. */
@@ -32,6 +42,26 @@ export class RatingsService extends Service {
   /** One summary per external id, in request order; unknown ids answer zeros. */
   query(params: QueryRatingsParams, options?: CallOptions): Promise<BatchRating[]> {
     return this.many("queryRatings", [], params, options, SPECS.BatchRating);
+  }
+
+  /**
+   * The namespace rating aggregate: one summary over every entity of a namespace, such as a
+   * store's products. Needs server >= 1.3.0 and a namespace: the client's default, or
+   * `CallOptions.namespace` per call (one client can serve many stores). Without one, or with
+   * "global", it throws ConfigurationError and sends nothing. The cost grows with the namespace's
+   * entity count: cache each answer for up to 60 s and revalidate with `ifNoneMatch`, which
+   * throws NotModifiedError when nothing changed.
+   */
+  async aggregate(
+    params: AggregateRatingsParams = {},
+    options?: CallOptions,
+  ): Promise<WithMeta<RatingAggregate>> {
+    if (params.groupBy !== undefined && params.groupBy !== "entity_type") {
+      throw new ConfigurationError(
+        `octoreview: ratings.aggregate takes groupBy "entity_type" only, not ${JSON.stringify(params.groupBy)}`,
+      );
+    }
+    return this.one("getRatingAggregate", [], params, options, SPECS.RatingAggregate);
   }
 
   /**

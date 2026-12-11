@@ -9,6 +9,7 @@ npm install @octoverse-id/octoreview
 
 TypeScript strict, axios, ESM and CommonJS, Node 20 or newer. `0.1.0` works with the server's
 `1.2.0`, `1.0.0`, `1.0.0-rc.3` and `1.0.0-rc.4` ([`docs/versioning.md`](docs/versioning.md)).
+`ratings.aggregate` (unreleased) needs server `1.3.0` or newer.
 
 ## Usage
 
@@ -62,6 +63,62 @@ React escapes text by default (`<p>{review.body}</p>`); never pass them to
 review's `version` and `mediaVersion` as the moderator saw them (`expectedVersion`,
 `expectedMediaVersion`). A review that changed since then throws `ApiError` with
 `isReviewChanged()`: reload it and show the new content.
+
+## Store ratings
+
+`ratings.aggregate` is the namespace rating aggregate: one summary over every entity of a
+namespace, such as a store's products (server 1.3.0 or newer; an older server's 404 says so). It
+needs a namespace, and one client serves every store when you pass the store per call:
+
+```ts
+const store = { type: "store", id: storeId };
+const products = await client.ratings.aggregate({ entityType: "product" }, { namespace: store });
+products.ratingAverage; // two decimals, or null while the store has no published review
+const split = await client.ratings.aggregate({ groupBy: "entity_type" }, { namespace: store });
+split.groups; // one per entity type, in codepoint order
+```
+
+Without a namespace (on the client or the call), or with `"global"`, it throws
+`ConfigurationError` and sends nothing. Each published review weighs the same, so the average is
+not the mean of the products' averages. Inactive entities count, and global entities never do.
+Label `entityType: "product"` as an average product rating; it is not a seller rating.
+
+Its cost grows with the store's entity count, so never fetch it once per page view. Instead,
+cache each answer for up to 60 seconds and revalidate with `ifNoneMatch`. Key the cache by
+everything that changes the answer:
+
+```ts
+import { createHash } from "node:crypto";
+import { NotModifiedError, type RatingAggregate, type WithMeta } from "@octoverse-id/octoreview";
+
+const fingerprint = createHash("sha256").update(apiKey).digest("hex").slice(0, 16); // never the key
+const cache = new Map<string, { at: number; value: WithMeta<RatingAggregate> }>();
+
+async function storeRating(storeId: string, entityType?: string): Promise<WithMeta<RatingAggregate>> {
+  // A JSON array: store ids may contain any delimiter.
+  const key = JSON.stringify([baseUrl, fingerprint, tenantId, applicationId, "store", storeId, entityType ?? null, null]);
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < 60_000) return hit.value;
+  const etag = hit?.value.meta.etag;
+  try {
+    const value = await client.ratings.aggregate(entityType ? { entityType } : {}, {
+      namespace: { type: "store", id: storeId },
+      ...(etag ? { ifNoneMatch: etag } : {}),
+    });
+    cache.set(key, { at: Date.now(), value });
+    return value;
+  } catch (error) {
+    if (!(error instanceof NotModifiedError) || !hit) throw error;
+    cache.set(key, { at: Date.now(), value: hit.value }); // unchanged: reuse the stored body
+    return hit.value;
+  }
+}
+```
+
+The last key item is `groupBy` (null here). A timed-out aggregate throws `ApiError` with
+`ErrorCode.QUERY_TIMEOUT` (503) after the usual retries; narrow it with `entityType`. The
+server's [spec section 5.1](https://github.com/octoverse-id/octoreview/blob/main/docs/spec.md#51-entities)
+has the full rules.
 
 ## Methods
 
@@ -153,7 +210,7 @@ honor `Retry-After` up to `maxRetryAfterSeconds` (default 3 attempts, 30 s); an 
 <!-- retry-table:start -->
 | Retry class | Behavior | Methods |
 | --- | --- | --- |
-| `safe` | a read: retried on timeouts, 503 and 429, honoring Retry-After | `auditLogs.list`, `entities.get`, `entities.list`, `entities.lookup`, `health.live`, `health.ready`, `media.list`, `ratings.forEntity`, `ratings.query`, `reviews.getRevision`, `reviews.get`, `reviews.list`, `settings.get` |
+| `safe` | a read: retried on timeouts, 503 and 429, honoring Retry-After | `auditLogs.list`, `entities.get`, `entities.list`, `entities.lookup`, `health.live`, `health.ready`, `media.list`, `ratings.aggregate`, `ratings.forEntity`, `ratings.query`, `reviews.getRevision`, `reviews.get`, `reviews.list`, `settings.get` |
 | `idempotent` | repeats to the same state: retried like a read | `authors.erase`, `entities.deactivate`, `entities.update`, `entities.upsert`, `media.complete`, `media.delete`, `media.reject`, `settings.put` |
 | `keyed` | idempotent with its `clientUploadId`, which the SDK fills in: retried like a read | `media.createUpload` |
 | `unsafe` | never retried; after a lost response, read the resource to learn the outcome | `media.approve`, `reviews.approveRevision`, `reviews.create`, `reviews.hide`, `reviews.publish`, `reviews.rejectRevision`, `reviews.reject`, `reviews.remove`, `reviews.update` |

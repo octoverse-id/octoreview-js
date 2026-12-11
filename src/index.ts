@@ -23,6 +23,8 @@ export type {
   MediaUpload,
   Page,
   Pagination,
+  RatingAggregate,
+  RatingAggregateGroup,
   RatingSummary,
   Review,
   Revision,
@@ -39,7 +41,7 @@ export type {
   UpsertEntityParams,
 } from "./resources/entities";
 export type { CreateUploadParams, ListMediaParams } from "./resources/media";
-export type { QueryRatingsParams } from "./resources/ratings";
+export type { AggregateRatingsParams, QueryRatingsParams } from "./resources/ratings";
 export type {
   CreateReviewParams,
   GetReviewParams,

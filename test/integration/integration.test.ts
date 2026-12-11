@@ -119,6 +119,45 @@ describe.skipIf(!devEnv)("the main flows against a real server", () => {
     await expect(
       c.ratings.forEntity(entity.id, { ifNoneMatch: etag ?? "" }),
     ).rejects.toBeInstanceOf(NotModifiedError);
+
+    // The namespace rating aggregate (server 1.3.0): a store of its own with two products and a
+    // service. The grouped read comes first, so it is the recorded fixture.
+    const store = { type: "store", id: run };
+    for (const [entityType, externalId, rating, isVerifiedPurchase] of [
+      ["product", "sku-1", 5, true],
+      ["product", "sku-2", 4, false],
+      ["service", "delivery", 2, true],
+    ] as const) {
+      await c.reviews.create(
+        { authorId: `${run}-buyer`, rating, entityType, externalId, isVerifiedPurchase },
+        { namespace: store },
+      );
+    }
+    const split = await c.ratings.aggregate({ groupBy: "entity_type" }, { namespace: store });
+    expect([
+      split.namespaceId,
+      split.entityCount,
+      split.ratingCount,
+      split.ratingAverage,
+      split.verifiedReviewCount,
+    ]).toEqual([run, 3, 3, 3.67, 2]);
+    expect(split.groups?.map((g) => [g.entityType, g.ratingCount, g.ratingAverage])).toEqual([
+      ["product", 2, 4.5],
+      ["service", 1, 2],
+    ]);
+    const products = await c.ratings.aggregate({ entityType: "product" }, { namespace: store });
+    expect([
+      products.entityType,
+      products.ratingCount,
+      products.ratingAverage,
+      products.groups,
+    ]).toEqual(["product", 2, 4.5, null]);
+    await expect(
+      c.ratings.aggregate(
+        { entityType: "product" },
+        { namespace: store, ifNoneMatch: products.meta.etag ?? "" },
+      ),
+    ).rejects.toBeInstanceOf(NotModifiedError);
     const listed = await c.reviews.list({ entityId: entity.id, hasMedia: true });
     expect(listed.pagination.count).toBe(1);
     expect(listed.items[0]?.media).toHaveLength(2);
