@@ -413,6 +413,142 @@ describe("results and errors", () => {
   });
 });
 
+const summaryOf = (count: number, average: number | null) => ({
+  rating_count: count,
+  rating_average: average,
+  histogram: { "1": 0, "2": 0, "3": 0, "4": count, "5": 0 },
+  histogram_percent: { "1": 0, "2": 0, "3": 0, "4": count ? 100 : 0, "5": 0 },
+  verified_review_count: 0,
+});
+
+const aggregate = (groups: unknown[] | null): Answer => ({
+  status: 200,
+  headers: { ETag: '"agg-1"' },
+  body: {
+    data: {
+      namespace_type: "store",
+      namespace_id: "s-1",
+      entity_type: null,
+      entity_count: 3,
+      rated_entity_count: 2,
+      ...summaryOf(2, 4),
+      groups,
+    },
+  },
+});
+
+describe("ratings.aggregate", () => {
+  const store = { type: "store", id: "s-1" };
+
+  it("sends the namespace and the filters, and decodes the groups", async () => {
+    const group = {
+      entity_type: "product",
+      entity_count: 3,
+      rated_entity_count: 2,
+      ...summaryOf(2, 4),
+    };
+    const http = new Recorder().push(aggregate([group]), aggregate(null));
+    const c = client(http);
+    const split = await c.ratings.aggregate({ groupBy: "entity_type" }, { namespace: store });
+    const request = http.last;
+    expect([request.method, request.url.pathname]).toEqual([
+      "GET",
+      "/api/v1/entities/ratings/aggregate",
+    ]);
+    expect(Object.fromEntries(request.url.searchParams)).toEqual({
+      application_id: "storefront",
+      group_by: "entity_type",
+    });
+    expect([request.headers["x-namespace-type"], request.headers["x-namespace-id"]]).toEqual([
+      "store",
+      "s-1",
+    ]);
+    expect(split.groups).toEqual([
+      {
+        entityType: "product",
+        entityCount: 3,
+        ratedEntityCount: 2,
+        ratingCount: 2,
+        ratingAverage: 4,
+        histogram: { "1": 0, "2": 0, "3": 0, "4": 2, "5": 0 },
+        histogramPercent: { "1": 0, "2": 0, "3": 0, "4": 100, "5": 0 },
+        verifiedReviewCount: 0,
+      },
+    ]);
+    expect([split.namespaceId, split.entityType, split.meta.etag]).toEqual([
+      "s-1",
+      null,
+      '"agg-1"',
+    ]);
+
+    const products = await client(http, { namespace: store }).ratings.aggregate({
+      entityType: "product",
+    });
+    expect(Object.fromEntries(http.last.url.searchParams)).toEqual({
+      application_id: "storefront",
+      entity_type: "product",
+    });
+    expect(http.last.headers["x-namespace-id"]).toBe("s-1");
+    expect(products.groups).toBeNull();
+  });
+
+  it("needs a namespace before sending", async () => {
+    const http = new Recorder();
+    const message = "ratings.aggregate needs a namespace; set it on the client or pass it per call";
+    await expect(client(http).ratings.aggregate()).rejects.toThrow(ConfigurationError);
+    await expect(client(http).ratings.aggregate()).rejects.toThrow(message);
+    await expect(
+      client(http, { namespace: store }).ratings.aggregate({}, { namespace: "global" }),
+    ).rejects.toThrow(message);
+    expect(http.requests).toHaveLength(0);
+  });
+
+  it("takes groupBy entity_type only", async () => {
+    const http = new Recorder();
+    await expect(
+      client(http).ratings.aggregate({ groupBy: "namespace_id" as never }, { namespace: store }),
+    ).rejects.toThrow('takes groupBy "entity_type" only, not "namespace_id"');
+    expect(http.requests).toHaveLength(0);
+  });
+
+  it("says when a 404 means a server older than 1.3.0", async () => {
+    const hint =
+      "getRatingAggregate needs octoreview server >= 1.3.0; this server has no such route";
+    const http = new Recorder().push(
+      apiError(404, ErrorCode.NOT_FOUND), // an older server's route-level not_found
+      { status: 404, body: "<html><h1>Not Found</h1></html>" }, // a DEBUG server's page
+      apiError(404, ErrorCode.NOT_FOUND, { resource: "entity" }), // an answer with details
+      apiError(404, ErrorCode.NOT_FOUND), // another operation
+    );
+    const c = client(http, { namespace: store });
+    const route = (await c.ratings.aggregate().catch((e: unknown) => e)) as ApiError;
+    expect([route.status, route.code]).toEqual([404, ErrorCode.NOT_FOUND]);
+    expect(route.message).toContain(`the server said not_found; ${hint}`);
+    const page = (await c.ratings.aggregate().catch((e: unknown) => e)) as ApiError;
+    expect([page.code, page.message.endsWith(hint)]).toEqual(["unexpected_response", true]);
+    const detailed = (await c.ratings.aggregate().catch((e: unknown) => e)) as ApiError;
+    expect(detailed.message).not.toContain("1.3.0");
+    const other = (await c.entities.get("e-1").catch((e: unknown) => e)) as ApiError;
+    expect(other.message).not.toContain("1.3.0");
+  });
+
+  it("revalidates with ifNoneMatch", async () => {
+    const http = new Recorder().push({ status: 304, headers: { "X-Request-ID": "req-304" } });
+    await expect(
+      client(http).ratings.aggregate({}, { namespace: store, ifNoneMatch: '"agg-1"' }),
+    ).rejects.toBeInstanceOf(NotModifiedError);
+    expect(http.last.headers["if-none-match"]).toBe('"agg-1"');
+  });
+
+  it("types the query timeout", async () => {
+    const http = new Recorder().push(apiError(503, ErrorCode.QUERY_TIMEOUT));
+    const error = (await client(http, { maxAttempts: 1 })
+      .ratings.aggregate({}, { namespace: store })
+      .catch((e: unknown) => e)) as ApiError;
+    expect([error.status, error.code]).toEqual([503, "query_timeout"]);
+  });
+});
+
 describe("construction", () => {
   it("validates its options", () => {
     const base = { baseUrl: "https://x.example.com", apiKey: "k", tenantId: "t" };

@@ -140,6 +140,16 @@ export const OPERATIONS: Readonly<Record<string, Operation>> = {
     optional: ["include_global"],
     body: ["application_id", "entity_type", "external_ids"],
   },
+  getRatingAggregate: {
+    id: "getRatingAggregate",
+    method: "GET",
+    path: "/entities/ratings/aggregate",
+    retry: "safe",
+    jsMethod: "ratings.aggregate",
+    required: ["application_id"],
+    optional: ["entity_type", "group_by"],
+    body: [],
+  },
   getApplicationSettings: {
     id: "getApplicationSettings",
     method: "GET",

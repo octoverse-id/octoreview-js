@@ -42,6 +42,7 @@ export const ErrorCode = {
   STORAGE_UNAVAILABLE: "storage_unavailable",
   STORAGE_CREDENTIALS_EXPIRING: "storage_credentials_expiring",
   TOO_MANY_COMPLETIONS: "too_many_completions",
+  QUERY_TIMEOUT: "query_timeout",
 } as const;
 
 /** One of the server's error codes. */

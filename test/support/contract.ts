@@ -19,6 +19,8 @@ export const surface = read("sdk-surface.json") as unknown as {
     required?: string[];
     optional?: string[];
     sdk?: string;
+    /** The operation covers one namespace: both namespace headers are required. */
+    requires_namespace?: boolean;
   }[];
   helpers: { name: string; js: string }[];
 };
