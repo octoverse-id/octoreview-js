@@ -7,9 +7,9 @@ the multi-tenant review and rating service with image and video review media.
 npm install @octoverse-id/octoreview
 ```
 
-TypeScript strict, axios, ESM and CommonJS, Node 20 or newer. `0.1.0` works with the server's
-`1.2.0`, `1.0.0`, `1.0.0-rc.3` and `1.0.0-rc.4` ([`docs/versioning.md`](docs/versioning.md)).
-`ratings.aggregate` (unreleased) needs server `1.3.0` or newer.
+TypeScript strict, axios, ESM and CommonJS, Node 20 or newer. `0.2.0` works with the server's
+`1.3.0`; its `ratings.aggregate` needs `1.3.0` or newer. `0.1.0` works with `1.2.0`, `1.0.0`,
+`1.0.0-rc.3` and `1.0.0-rc.4` ([`docs/versioning.md`](docs/versioning.md)).
 
 ## Usage
 
