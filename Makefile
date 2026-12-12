@@ -36,7 +36,7 @@ vendor-contract: ## Refresh testdata/contract from the server (SERVER=<ref or ch
 # The server image CI's integration job runs against (docs/versioning.md): the latest server
 # release (release tags never move), or a published sha-<commit> of the server's main
 # branch between releases. The weekly contract-drift workflow runs against :edge.
-SERVER_IMAGE ?= ghcr.io/octoverse-id/octoreview:sha-e52520bf432b299100b764da00d437de5a2dd420
+SERVER_IMAGE ?= ghcr.io/octoverse-id/octoreview:1.3.0
 
 integration: build ## Run the quickstart and the integration suite against SERVER_IMAGE, with local and S3 media (needs Docker)
 	@./scripts/integration.sh $(SERVER_IMAGE) local
