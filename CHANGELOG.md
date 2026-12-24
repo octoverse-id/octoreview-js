@@ -7,6 +7,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- An id of `.` or `..` throws `ConfigurationError` and sends nothing. The HTTP client resolved it as
+  a path step, so `media.reject(reviewId, "..")` rejected the review.
+- Requires `axios` `^1.22.0` (was `^1.21.0`), which fixes
+  [GHSA-26pv-57r2-4g6r](https://github.com/advisories/GHSA-26pv-57r2-4g6r). This SDK never sets the
+  `baseURL` option that flaw needs, so it was not affected.
+
+### Added
+
+- `make audit`, also run weekly: checks the locked runtime dependencies against security advisories.
+- The README says that uploaded photos keep their GPS position, and how to strip it.
+
 ## [0.2.0] - 2026-12-12
 
 ### Added

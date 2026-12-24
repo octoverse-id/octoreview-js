@@ -49,6 +49,9 @@ llms-check: ## Fail when llms.txt links a missing local path (and prove the chec
 	@./scripts/check-llms-txt.sh
 	@./scripts/check-llms-txt-test.sh
 
+audit: ## Fail when a locked runtime dependency has a security advisory (needs network)
+	@npm audit --omit=dev
+
 version-check: ## Fail unless package.json, the lockfile, src/version.ts and a CHANGELOG heading name one releasable version (a release PR's gate)
 	@./scripts/version-check.sh
 
@@ -70,4 +73,4 @@ release-check: check integration placeholder-check ## Full pre-release gate (nee
 export-rulesets: ## Export the live rulesets into .github/rulesets/ (needs gh with repo admin)
 	@./scripts/export-rulesets.sh
 
-.PHONY: help install lint typecheck build package-check test contract vendor-contract integration fixtures llms-check version-check release-tooling-check actionlint placeholder-check check release-check export-rulesets
+.PHONY: help install lint typecheck build package-check test contract vendor-contract integration fixtures llms-check audit version-check release-tooling-check actionlint placeholder-check check release-check export-rulesets
