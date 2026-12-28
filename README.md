@@ -149,6 +149,9 @@ Each runs intent, PUT and complete, and returns the ready media (Node only).
   review ids, `uploadExpiresAt`, `requestIds` and, for a failed PUT, the storage provider's
   `providerCode` and a `fix`; never the signed URL. A terminal PUT failure frees the slot unless
   another call with the same client upload id completed the upload.
+- **Location data:** the server publishes the bytes you send, so a phone photo keeps its GPS
+  position. Strip it first: in the browser, draw the photo to a canvas and send its `toBlob()`
+  result; in Node, re-encode it with an image library.
 
 ## Webhooks
 

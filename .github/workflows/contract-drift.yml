@@ -4,7 +4,8 @@ name: Contract drift
 # release exists, then the newest vX.Y.Z; main before any tag), run the contract gate against it,
 # and run the integration suite against the server's :edge image. A failure opens an issue
 # (server docs/spec.md sections 18 and 19). It changes nothing in this repository: refreshing
-# the vendored contract is a reviewed PR (`make vendor-contract`).
+# the vendored contract is a reviewed PR (`make vendor-contract`). A second job audits the
+# dependencies (`make audit`).
 
 on:
   schedule:
@@ -52,3 +53,24 @@ jobs:
           gh issue create --repo "$GITHUB_REPOSITORY" \
             --title "Contract drift against the server ($(date -u +%F))" \
             --body "The weekly contract-drift run failed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Run \`make vendor-contract\` and \`make contract\` locally to see the drift."
+
+  # The declared dependencies against published security advisories. A failure opens its own issue:
+  # an advisory can appear in a week without any change here.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Audit the runtime dependencies
+        run: make audit
+      - name: Open an issue on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "Dependency audit failed ($(date -u +%F))" \
+            --body "The weekly audit failed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Run \`make audit\` locally to see the advisories."

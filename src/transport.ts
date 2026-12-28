@@ -297,10 +297,14 @@ export class Transport {
     let path = op.path;
     pathParams(op).forEach((name, i) => {
       const value = pathValues[i];
+      const jsName = name.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
       if (!value) {
-        throw new ConfigurationError(
-          `octoreview: ${op.jsMethod} needs ${name.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase())}`,
-        );
+        throw new ConfigurationError(`octoreview: ${op.jsMethod} needs ${jsName}`);
+      }
+      if (value === "." || value === "..") {
+        // Percent-encoding leaves dots alone, and the HTTP client resolves them as path steps:
+        // reviews/{id}/media/../reject would reject the whole review.
+        throw new ConfigurationError(`octoreview: ${op.jsMethod}: ${jsName} cannot be "${value}"`);
       }
       path = path.replace(`{${name}}`, encodeURIComponent(value));
     });

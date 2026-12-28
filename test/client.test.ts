@@ -227,6 +227,11 @@ describe("requests", () => {
       [() => c.entities.list({ includeGlobal: true } as never), "includeGlobal from CallOptions"],
       [() => c.reviews.getRevision("r-1", { includeGlobal: true }), "does not take includeGlobal"],
       [() => c.entities.get(""), "needs entityId"],
+      // An HTTP client resolves a dot segment: this one would have rejected the whole review.
+      [() => c.media.reject("r-1", ".."), 'mediaId cannot be ".."'],
+      [() => c.media.reject("..", "m-1"), 'reviewId cannot be ".."'],
+      [() => c.reviews.remove("."), 'reviewId cannot be "."'],
+      [() => c.settings.get(".."), 'applicationId cannot be ".."'],
       [() => c.reviews.get("r-1", { reviewId: "r-2" } as never), "does not take reviewId"],
       [() => c.reviews.create({ rating: 5 } as never), "needs authorId"],
     ];
